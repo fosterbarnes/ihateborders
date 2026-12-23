@@ -4,7 +4,7 @@ use std::{env, fs, io};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::system::Window;
+use crate::system::{self, Window};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,6 +33,10 @@ pub struct Rule {
 }
 
 impl Rule {
+    pub fn app(&self) -> String {
+        system::name(&self.path)
+    }
+
     pub fn fits(&self, window: &Window) -> bool {
         let name = |path: &Path| path.file_name().map(|name| name.to_ascii_lowercase());
         let named = name(&self.path) == name(&window.path);

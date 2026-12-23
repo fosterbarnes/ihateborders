@@ -9,6 +9,8 @@ $appURL = "https://github.com/$ghRepo"
 
 $publishFolder = "$repoRoot\publish"
 $portable = "$publishFolder\$projectName.exe"
+# What a terminal runs, so it waits for the app and gets its output.
+$console = "$publishFolder\$projectName.com"
 $installer = "$publishFolder\${projectName}_installer.exe"
 $buildNotes = "$repoRoot\buildNotes.txt"
 

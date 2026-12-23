@@ -1,0 +1,219 @@
+import { Theme } from "theme.slint";
+
+export component Icon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: Theme.text;
+}
+
+export component Words inherits Text {
+    color: Theme.text;
+    font-size: Theme.body;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Line inherits Rectangle {
+    height: 1px;
+    background: Theme.surface;
+}
+
+export component Hint inherits Rectangle {
+    in property <string> text;
+    background: Theme.background;
+    border-width: 1px;
+    border-color: Theme.outline;
+    border-radius: Theme.radius;
+    HorizontalLayout {
+        padding: 6px;
+        Words { text: root.text; }
+    }
+}
+
+// what every control shares: the mouse, tab, space and enter
+export component Press {
+    in property <bool> enabled: true;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> held: touch.pressed;
+    out property <bool> focused: focus.has-focus;
+    callback clicked();
+    callback double-clicked();
+    width: 100%;
+    height: 100%;
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+}
+
+export component Check {
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked <=> press.clicked;
+    width: 26px + words.preferred-width;
+    height: Theme.line;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { press.clicked(); }
+    Rectangle {
+        x: 0;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        background: !root.checked ? transparent : press.hovered ? Theme.pressed : Theme.accent;
+        border-width: root.checked ? 0px : 1.5px;
+        border-color: press.hovered ? Theme.dim : Theme.outline;
+        if root.checked: Path {
+            width: 18px;
+            height: 18px;
+            viewbox-width: 18;
+            viewbox-height: 18;
+            stroke: Theme.text;
+            stroke-width: 2px;
+            commands: "M 5 9.5 L 8 12.5 L 13.5 6";
+        }
+    }
+    if press.focused: Rectangle {
+        x: -2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Theme.light;
+    }
+    words := Words {
+        x: 26px;
+        height: 100%;
+        text: root.text;
+    }
+    press := Press { }
+}
+
+export component Push {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> main;
+    in property <bool> enabled: true;
+    callback clicked <=> press.clicked;
+    property <color> rest: root.main ? Theme.accent : Theme.surface;
+    min-width: root.text == "" ? 36px : words.preferred-width + 20px;
+    height: Theme.line;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { press.clicked(); }
+    Rectangle {
+        border-radius: Theme.radius;
+        background: press.held ? Theme.pressed : press.hovered && !root.main ? Theme.outline : root.rest;
+        border-width: press.hovered || press.focused ? 1px : 0px;
+        border-color: press.focused || root.main ? Theme.light : Theme.accent;
+        opacity: root.enabled ? 1 : 0.5;
+        words := Words {
+            text: root.text;
+            color: root.main ? Theme.strong : Theme.text;
+        }
+        if root.text == "": Icon { source: root.icon; }
+    }
+    press := Press { enabled: root.enabled; }
+}
+
+export component Choice {
+    in property <[string]> options;
+    in property <int> index;
+    in property <bool> up;
+    callback chosen(index: int);
+    property <length> tall: root.options.length * Theme.line + 8px;
+    min-width: 60px;
+    height: 29.5px;
+    accessible-role: combobox;
+    accessible-value: root.options[root.index];
+    accessible-action-default => { list.show(); }
+    Rectangle {
+        border-radius: Theme.radius;
+        background: press.hovered ? Theme.outline : Theme.surface;
+        border-width: press.hovered || press.focused ? 1px : 0px;
+        border-color: press.focused ? Theme.light : Theme.accent;
+        Words {
+            x: 10px;
+            width: parent.width - 36px;
+            height: 100%;
+            text: root.options[root.index];
+        }
+        Path {
+            x: parent.width - 22px;
+            width: 10px;
+            height: 6px;
+            viewbox-width: 10;
+            viewbox-height: 6;
+            fill: Theme.text;
+            commands: "M 0 0 L 10 0 L 5 6 Z";
+        }
+    }
+    press := Press { clicked => { list.show(); } }
+    list := PopupWindow {
+        y: root.up ? -root.tall - 4px : root.height + 4px;
+        width: root.width;
+        height: root.tall;
+        Rectangle {
+            background: Theme.background;
+            border-width: 1px;
+            border-color: Theme.outline;
+            border-radius: Theme.radius;
+            VerticalLayout {
+                padding: 4px;
+                for option[index] in root.options: Rectangle {
+                    height: Theme.line;
+                    border-radius: Theme.radius;
+                    background: index == root.index ? Theme.pressed : pick.has-hover ? Theme.outline : transparent;
+                    Words {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: 100%;
+                        text: option;
+                    }
+                    pick := TouchArea { clicked => { root.chosen(index); } }
+                }
+            }
+        }
+    }
+}
+
+// a list that scrolls, with a thin bar when it's too long
+export component Scroll {
+    in property <length> content;
+    property <length> hidden: max(0px, root.content - flick.height);
+    property <length> size: max(24px, root.height * (root.height / max(root.content, 1px)));
+    flick := Flickable {
+        interactive: false;
+        content-height: max(root.content, root.height);
+        @children
+    }
+    if root.hidden > 0: Rectangle {
+        property <length> grabbed;
+        x: parent.width - self.width - 1px;
+        y: -flick.content-y / root.hidden * (root.height - root.size);
+        width: bar.has-hover || bar.pressed ? 6px : 3px;
+        height: root.size;
+        border-radius: self.width / 2;
+        background: bar.pressed ? Theme.dim : Theme.outline;
+        bar := TouchArea {
+            moved => {
+                flick.content-y = clamp(flick.content-y - (self.mouse-y - self.pressed-y) / (root.height - root.size) * root.hidden, -root.hidden, 0px);
+            }
+        }
+    }
+}

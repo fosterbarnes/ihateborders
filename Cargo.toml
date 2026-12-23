@@ -1,30 +1,49 @@
 [package]
 name = "ihateborders"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2024"
 publish = false
+default-run = "ihateborders"
+
+[[bin]]
+name = "ihateborders"
+path = "src/main.rs"
+
+# ships as ihateborders.com, so a terminal gets the output and the exit code
+[[bin]]
+name = "ihateborders-console"
+path = "src/console.rs"
 
 [dependencies]
 anyhow = "1.0.104"
-eframe = { version = "0.36.2", default-features = false, features = ["glow"] }
-egui_extras = { version = "0.36.2", default-features = false, features = ["svg"] }
+arboard = { version = "3.7.0", default-features = false }
 global-hotkey = "0.8.0"
 image = { version = "0.25.10", default-features = false, features = ["ico"] }
-raw-window-handle = "0.6.2"
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0"
+# exact: unstable-winit-030 can change in any release
+slint = { version = "=1.19.1", default-features = false, features = [
+    "backend-winit",
+    "compat-1-2",
+    "renderer-skia-software",
+    "std",
+    "system-tray",
+    "unstable-winit-030",
+] }
 toml = "1.1.8"
-tray-icon = { version = "0.26.1", default-features = false }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Console",
     "Win32_System_IO",
     "Win32_System_Pipes",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
@@ -32,6 +51,7 @@ windows-registry = "0.100.0"
 
 [build-dependencies]
 embed-resource = "3.0.12"
+slint-build = "=1.19.1"
 
 [profile.release]
 opt-level = "z"

@@ -1,0 +1,243 @@
+import { Theme } from "theme.slint";
+import { Check, Choice, Hint, Icon, Line, Press, Push, Scroll, Words } from "widgets.slint";
+export { SettingsWindow, Rule } from "settings.slint";
+export { Tray } from "tray.slint";
+
+export struct Row {
+    id: int,
+    icon: image,
+    title: string,
+    font: string,
+    app: string,
+    always: bool,
+    borderless: bool,
+}
+
+component Item {
+    in property <Row> entry;
+    in property <bool> selected;
+    callback clicked <=> press.clicked;
+    callback double-clicked <=> press.double-clicked;
+    height: 44px;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { press.clicked(); }
+    Rectangle {
+        border-radius: Theme.radius;
+        background: root.selected ? Theme.selected : press.hovered ? Theme.surface : transparent;
+        border-width: press.focused ? 1px : 0px;
+        border-color: Theme.light;
+    }
+    press := Press { }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: Theme.gap;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 24px;
+                height: 24px;
+                source: root.entry.icon;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Words {
+                text: root.entry.title;
+                font-family: root.entry.font;
+                color: Theme.strong;
+            }
+            Words {
+                text: root.entry.app;
+                font-size: Theme.small;
+                color: Theme.dim;
+            }
+        }
+        if root.entry.borderless: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("../assets/icons/maximize.svg");
+                colorize: Theme.dim;
+                Tooltip { Hint { text: "Borderless"; } }
+            }
+        }
+        if root.entry.always: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("../assets/icons/pin.svg");
+                colorize: Theme.light;
+                Tooltip { Hint { text: "Always borderless"; } }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <image> picture;
+    in property <[Row]> rows;
+    in property <int> selected;
+    in property <bool> found;
+    in property <string> error;
+    in property <string> note;
+    in property <bool> resize;
+    in property <bool> always;
+    in property <bool> borderless;
+    in property <[string]> displays;
+    in property <int> display;
+    in-out property <string> search <=> search.text;
+    callback searched();
+    callback select(id: int);
+    callback toggle(id: int);
+    callback set-resize();
+    callback set-display(index: int);
+    callback set-always();
+    callback open-settings();
+
+    title: "ihateborders";
+    icon: root.picture;
+    background: Theme.background;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
+    preferred-width: 380px;
+    preferred-height: 520px;
+    min-width: 340px;
+    min-height: 320px;
+    max-width: 560px;
+    max-height: 900px;
+
+    VerticalLayout {
+        Rectangle {
+            height: 49.5px;
+            Icon {
+                x: 8px;
+                y: 13px;
+                source: @image-url("../assets/icons/search.svg");
+                colorize: Theme.dim;
+            }
+            Rectangle {
+                x: 32px;
+                y: 6px;
+                width: parent.width - 84px;
+                height: 29.5px;
+                background: Theme.surface;
+                border-radius: Theme.radius;
+                border-width: search.has-focus ? 1px : 0px;
+                border-color: Theme.light;
+                clip: true;
+                if search.text == "": Words {
+                    x: 8px;
+                    height: 100%;
+                    text: "Search";
+                    color: Theme.dim;
+                }
+                search := TextInput {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: 100%;
+                    color: Theme.text;
+                    font-size: Theme.body;
+                    vertical-alignment: center;
+                    selection-background-color: Theme.pressed;
+                    selection-foreground-color: Theme.text;
+                    edited => { root.searched(); }
+                }
+            }
+            Push {
+                x: parent.width - 44px;
+                y: 6px;
+                width: 36px;
+                icon: @image-url("../assets/icons/settings.svg");
+                accessible-label: "Settings";
+                clicked => { root.open-settings(); }
+                Tooltip { Hint { text: "Settings"; } }
+            }
+        }
+        Line { }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.rows.length == 0: Words {
+                text: "No Windows";
+                color: Theme.dim;
+            }
+            Scroll {
+                width: 100%;
+                height: 100%;
+                content: list.preferred-height;
+                list := VerticalLayout {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    padding: Theme.gap;
+                    spacing: 2px;
+                    alignment: start;
+                    for row in root.rows: Item {
+                        entry: row;
+                        selected: row.id == root.selected;
+                        clicked => { root.select(row.id); }
+                        double-clicked => { root.toggle(row.id); }
+                    }
+                }
+            }
+        }
+        Line { }
+        if !root.found: HorizontalLayout {
+            padding: Theme.gap;
+            padding-top: 11px;
+            padding-bottom: 18px;
+            Words {
+                text: root.error != "" ? root.error : "Select a window";
+                color: root.error != "" ? Theme.light : Theme.dim;
+            }
+        }
+        if root.found: VerticalLayout {
+            padding: Theme.gap;
+            padding-top: 10px;
+            padding-bottom: 18px;
+            spacing: Theme.gap;
+            HorizontalLayout {
+                spacing: Theme.gap;
+                Check {
+                    y: 0;
+                    text: "Resize to screen";
+                    checked: root.resize;
+                    clicked => { root.set-resize(); }
+                }
+                Choice {
+                    horizontal-stretch: 1;
+                    up: true;
+                    options: root.displays;
+                    index: root.display;
+                    chosen(index) => { root.set-display(index); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.gap;
+                Check {
+                    text: "Always borderless";
+                    checked: root.always;
+                    clicked => { root.set-always(); }
+                }
+                Words {
+                    horizontal-stretch: 1;
+                    horizontal-alignment: right;
+                    text: root.note;
+                    font-size: Theme.small;
+                    color: Theme.light;
+                    if root.note != "": Tooltip { Hint { text: root.note; } }
+                }
+            }
+            action := Push {
+                height: 32px;
+                main: true;
+                enabled: !(root.always && root.borderless);
+                text: root.borderless ? "Restore Borders" : "Make Borderless";
+                clicked => { root.toggle(root.selected); }
+                if !action.enabled: Tooltip { Hint { text: "Turn off Always borderless first"; } }
+            }
+        }
+    }
+}

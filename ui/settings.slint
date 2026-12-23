@@ -1,0 +1,155 @@
+import { Theme } from "theme.slint";
+import { Check, Choice, Hint, Line, Push, Scroll, Words } from "widgets.slint";
+
+export struct Rule {
+    icon: image,
+    app: string,
+    detail: string,
+    font: string,
+    by: int,
+}
+
+export component SettingsWindow inherits Window {
+    in property <image> picture;
+    in property <bool> startup;
+    in property <bool> keep-in-tray;
+    in property <bool> start-to-tray;
+    in property <string> shortcut;
+    in property <bool> removable;
+    in property <bool> refused;
+    in property <string> error;
+    in property <[Rule]> rules;
+    in property <string> version;
+    callback set-startup();
+    callback set-keep-in-tray();
+    callback set-start-to-tray();
+    callback record();
+    callback clear-shortcut();
+    callback set-match(index: int, by: int);
+    callback remove(index: int);
+    callback copy();
+
+    title: "Settings";
+    icon: root.picture;
+    background: Theme.background;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
+    width: 420px;
+    height: 396px;
+
+    VerticalLayout {
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: Theme.gap;
+            spacing: Theme.gap;
+            Words { text: "General"; color: Theme.dim; }
+            HorizontalLayout {
+                alignment: start;
+                Check {
+                    text: "Start with Windows";
+                    checked: root.startup;
+                    clicked => { root.set-startup(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Check {
+                    text: "Keep running in the tray";
+                    checked: root.keep-in-tray;
+                    clicked => { root.set-keep-in-tray(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Check {
+                    text: "Start to tray";
+                    checked: root.start-to-tray;
+                    clicked => { root.set-start-to-tray(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.gap;
+                Words { text: "Shortcut"; }
+                Push {
+                    height: 29.5px;
+                    text: root.shortcut;
+                    clicked => { root.record(); }
+                    Tooltip { Hint { text: "Toggles the active window"; } }
+                }
+                if root.removable: Push {
+                    icon: @image-url("../assets/icons/x.svg");
+                    accessible-label: "Remove";
+                    clicked => { root.clear-shortcut(); }
+                    Tooltip { Hint { text: "Remove"; } }
+                }
+                if root.refused: Words { text: "Can't use these keys"; color: Theme.dim; }
+            }
+            if root.error != "": Words { text: root.error; color: Theme.light; }
+            Rectangle { height: 0px; }
+            Words { text: "Always borderless"; color: Theme.dim; }
+            if root.rules.length == 0: Words {
+                text: "Select a window and turn on Always borderless";
+                color: Theme.dim;
+            }
+            Scroll {
+                vertical-stretch: 1;
+                content: list.preferred-height;
+                list := VerticalLayout {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    alignment: start;
+                    spacing: Theme.gap;
+                    for rule[index] in root.rules: HorizontalLayout {
+                        height: 29.5px;
+                        padding-right: 6px;
+                        spacing: Theme.gap;
+                        VerticalLayout {
+                            alignment: center;
+                            Image { width: 20px; height: 20px; source: rule.icon; }
+                        }
+                        Words { text: rule.app; }
+                        Words {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            text: rule.detail;
+                            font-family: rule.font;
+                            font-size: Theme.small;
+                            color: Theme.dim;
+                        }
+                        Choice {
+                            width: 110px;
+                            options: ["App name", "App path", "Window title"];
+                            index: rule.by;
+                            chosen(by) => { root.set-match(index, by); }
+                        }
+                        Push {
+                            icon: @image-url("../assets/icons/x.svg");
+                            accessible-label: "Remove";
+                            clicked => { root.remove(index); }
+                            Tooltip { Hint { text: "Remove"; } }
+                        }
+                    }
+                }
+            }
+        }
+        Line { }
+        HorizontalLayout {
+            height: 32px;
+            padding-right: Theme.gap;
+            alignment: end;
+            Words {
+                text: root.version;
+                font-size: Theme.small;
+                color: Theme.dim;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.copy(); }
+                }
+                Tooltip { Hint { text: "Copy debug info"; } }
+            }
+        }
+    }
+}

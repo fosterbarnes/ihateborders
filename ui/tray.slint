@@ -1,0 +1,12 @@
+export component Tray inherits SystemTrayIcon {
+    in property <image> picture;
+    callback open();
+    callback quit();
+    icon: root.picture;
+    tooltip: "ihateborders";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open"; activated => { root.open(); } }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

@@ -1,29 +1,25 @@
 use std::env;
 use std::ffi::{OsString, c_void};
 use std::fs::{File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Dwm::{
-    DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmGetWindowAttribute,
-    DwmSetWindowAttribute,
-};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, EnumDisplayMonitors, GetDC,
     GetDIBits, GetMonitorInfoW, GetObjectW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
     MONITORINFOEXW, MonitorFromWindow, ReleaseDC,
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
-use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_INBOUND};
+use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
+use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
@@ -31,17 +27,20 @@ use windows::Win32::System::Threading::{
     OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT,
+};
 use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE, EnumWindows,
-    GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect,
-    GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, ICONINFO, IsWindowVisible, OBJID_WINDOW, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-    WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE,
-    WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_THICKFRAME,
+    ASFW_ANY, AllowSetForegroundWindow, DestroyIcon, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+    EVENT_OBJECT_NAMECHANGE, EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+    GetClassNameW, GetClientRect, GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, ICONINFO, IsWindowVisible,
+    OBJID_WINDOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowLongPtrW, SetWindowPos, WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_CLIENTEDGE,
+    WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_THICKFRAME,
 };
 use windows::core::{BOOL, HSTRING, PWSTR};
 use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
@@ -70,7 +69,8 @@ pub struct Display {
 }
 
 pub struct Icon {
-    pub size: [usize; 2],
+    pub width: u32,
+    pub height: u32,
     pub rgba: Vec<u8>,
 }
 
@@ -79,13 +79,23 @@ const EDGES: isize =
     (WS_EX_DLGMODALFRAME.0 | WS_EX_CLIENTEDGE.0 | WS_EX_STATICEDGE.0 | WS_EX_WINDOWEDGE.0) as isize;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
-static CHANGED: AtomicBool = AtomicBool::new(false);
-static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+static WAKE: OnceLock<fn()> = OnceLock::new();
 
 pub struct Before {
     style: isize,
     extended: isize,
     rect: Rect,
+}
+
+impl Window {
+    pub fn app(&self) -> String {
+        name(&self.path)
+    }
+}
+
+pub fn name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
 }
 
 fn handle(window: isize) -> HWND {
@@ -164,29 +174,6 @@ fn path(process: u32) -> Option<PathBuf> {
         found.ok()?;
     }
     Some(OsString::from_wide(&name[..length as usize]).into())
-}
-
-// windows does not draw a cloaked window, so a hidden start never flashes
-pub fn cloak(window: &impl HasWindowHandle, cloaked: bool) {
-    let window = window.window_handle().map(|window| window.as_raw());
-    let Ok(RawWindowHandle::Win32(window)) = window else {
-        return;
-    };
-    let window = handle(window.hwnd.get());
-    let cloaked = BOOL::from(cloaked);
-    let _ = unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const cloaked).cast(), 4) };
-}
-
-// in an open window, windows 10 keeps the old color until the focus changes, and 11 fades it
-pub fn darken(window: &impl HasWindowHandle) {
-    let window = window.window_handle().map(|window| window.as_raw());
-    let Ok(RawWindowHandle::Win32(window)) = window else {
-        return;
-    };
-    let window = handle(window.hwnd.get());
-    let attribute = DWMWA_USE_IMMERSIVE_DARK_MODE;
-    let dark = BOOL::from(true);
-    let _ = unsafe { DwmSetWindowAttribute(window, attribute, (&raw const dark).cast(), 4) };
 }
 
 pub fn active() -> Option<isize> {
@@ -365,7 +352,8 @@ pub fn icon(path: &Path) -> Option<Icon> {
         }
     }
     Some(Icon {
-        size: [bitmap.bmWidth as usize, bitmap.bmHeight as usize],
+        width: bitmap.bmWidth as u32,
+        height: bitmap.bmHeight as u32,
         rgba,
     })
 }
@@ -409,6 +397,12 @@ fn state(style: isize, extended: isize, rect: Rect) -> String {
         height,
     } = rect;
     format!("style {style:#x}, extended {extended:#x}, {width}x{height} at {x},{y}")
+}
+
+impl Display {
+    pub fn number(&self) -> &str {
+        self.name.trim_start_matches(r"\\.\DISPLAY")
+    }
 }
 
 impl Before {
@@ -484,7 +478,7 @@ fn serve() -> Option<File> {
     let pipe = unsafe {
         CreateNamedPipeW(
             &name,
-            PIPE_ACCESS_INBOUND,
+            PIPE_ACCESS_DUPLEX,
             mode,
             PIPE_UNLIMITED_INSTANCES,
             0,
@@ -496,20 +490,28 @@ fn serve() -> Option<File> {
     (!pipe.is_invalid()).then(|| unsafe { File::from_raw_handle(pipe.0) })
 }
 
-// a second start sends its arguments to the app that runs, and tells if there is one
-pub fn send(message: &str) -> bool {
+// sends a line to the app that runs and gives its answer, or nothing if no app runs
+pub fn send(message: &str) -> Option<String> {
+    // the app that runs may then put its window in front
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     for _ in 0..20 {
-        match OpenOptions::new().write(true).open(pipe()) {
-            Ok(mut pipe) => return pipe.write_all(message.as_bytes()).is_ok(),
-            Err(error) if error.kind() == ErrorKind::NotFound => return false,
+        match OpenOptions::new().read(true).write(true).open(pipe()) {
+            Ok(mut pipe) => {
+                let mut answer = String::new();
+                writeln!(pipe, "{message}").ok()?;
+                // the pipe ends with an error when the app closes its end
+                let _ = pipe.read_to_string(&mut answer);
+                return Some(answer);
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => return None,
             // all ends of the pipe are in use for a moment
             Err(_) => thread::sleep(Duration::from_millis(50)),
         }
     }
-    false
+    None
 }
 
-pub fn listen(received: impl Fn(String) + Send + 'static) {
+pub fn listen(answer: impl Fn(String) -> String + Send + 'static) {
     let Some(mut pipe) = serve() else {
         return;
     };
@@ -521,11 +523,25 @@ pub fn listen(received: impl Fn(String) + Send + 'static) {
                 return;
             };
             let mut message = String::new();
-            let _ = pipe.read_to_string(&mut message);
+            let _ = BufReader::new(&pipe).read_line(&mut message);
+            let _ = pipe.write_all(answer(message).as_bytes());
+            // waits until the sender has read it all
+            let _ = pipe.sync_all();
             pipe = next;
-            received(message);
         }
     });
+}
+
+// an app with no console of its own can still write to the one it was started from
+pub fn console() {
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+pub fn held() -> Vec<&'static str> {
+    let down = |key: VIRTUAL_KEY| unsafe { GetKeyState(key.0.into()) } < 0;
+    let keys = [(VK_CONTROL, "Ctrl"), (VK_MENU, "Alt"), (VK_SHIFT, "Shift")];
+    let held = keys.into_iter().filter(|(key, _)| down(*key));
+    held.map(|(_, name)| name).collect()
 }
 
 unsafe extern "system" fn on_event(
@@ -539,36 +555,40 @@ unsafe extern "system" fn on_event(
 ) {
     // the buttons and the other parts of a window send events too
     let whole = object == OBJID_WINDOW.0 && child == 0;
-    if whole && unsafe { GetAncestor(window, GA_ROOT) } == window {
-        CHANGED.store(true, Ordering::Relaxed);
-        if let Some(wake) = WAKE.get() {
-            wake();
+    if whole
+        && unsafe { GetAncestor(window, GA_ROOT) } == window
+        && let Some(wake) = WAKE.get()
+    {
+        wake();
+    }
+}
+
+pub struct Watch([HWINEVENTHOOK; 2]);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        for hook in self.0 {
+            let _ = unsafe { UnhookWinEvent(hook) };
         }
     }
 }
 
-// windows tells when a window opens, closes or gets a new title
-pub fn watch(wake: impl Fn() + Send + Sync + 'static) {
-    let _ = WAKE.set(Box::new(wake));
+// windows tells when a window opens, closes or gets a new title, until the watch drops
+pub fn watch(wake: fn()) -> Watch {
+    let _ = WAKE.set(wake);
     let events = [
         (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
         (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
     ];
-    for (first, last) in events {
-        unsafe {
-            SetWinEventHook(
-                first,
-                last,
-                None,
-                Some(on_event),
-                0,
-                0,
-                WINEVENT_OUTOFCONTEXT,
-            )
-        };
-    }
-}
-
-pub fn changed() -> bool {
-    CHANGED.swap(false, Ordering::Relaxed)
+    Watch(events.map(|(first, last)| unsafe {
+        SetWinEventHook(
+            first,
+            last,
+            None,
+            Some(on_event),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    }))
 }

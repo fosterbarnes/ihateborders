@@ -10,6 +10,7 @@ ihateborders was originally created as a free and open-source alternative to [Bo
 ### Requirements
 
 - Windows 10 or 11
+- [Microsoft Visual C++](https://aka.ms/vc14/vc_redist.x64.exe). Most PCs already have it, and the installer adds it if yours doesn't
 - Administrator privileges may be required for some applications
 
 ### Installation
@@ -61,21 +62,39 @@ ihateborders toggle              # Toggle borderless mode
 ihateborders borderless          # Enable borderless mode
 ihateborders restore             # Restore window borders
 
-# All windows of a specific application
+# All windows of a specific application, or with a text in the title
 ihateborders toggle hl2.exe
-ihateborders borderless hl2.exe
-ihateborders restore hl2.exe
+ihateborders borderless javaw.exe --title "Minecraft"
+ihateborders restore --title "Minecraft"
+
+# For toggle and borderless, only this time
+ihateborders borderless hl2.exe --display 2    # Fill this display
+ihateborders borderless hl2.exe --no-resize    # Keep the size of the window
+
+# Information
+ihateborders list                # Open windows and their state (--json for scripts)
+ihateborders status              # Settings, and whether ihateborders is running
+ihateborders --help
 ```
 
-Use the exact executable name, including the `.exe` extension. Matching is case-insensitive.
+Use the exact executable name, including the `.exe` extension. Applications and titles are case-insensitive.
 
 The `toggle` and `restore` commands won't restore borders on applications set to **Always borderless**.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | Failed. The error says why |
+| 2 | Unknown command or option |
+| 3 | No matching window |
+
+The installer can add ihateborders to your `PATH`. It also adds `ihateborders.com`, a small helper that makes a terminal wait for the output and exit code. In a script or AutoHotkey, run `ihateborders.exe` instead, so no console window flashes.
 
 Keep ihateborders running (the tray is fine) if you want `restore` to also restore the original window size. Otherwise, only the borders will be restored.
 
 ## Building from source
 
-Requires [Rust](https://rustup.rs) and PowerShell 7.
+Requires [Rust](https://rustup.rs), the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**, and PowerShell 7. The first build downloads Skia, so it needs an internet connection.
 
 1. Clone the repository:
 
@@ -90,9 +109,11 @@ Requires [Rust](https://rustup.rs) and PowerShell 7.
    .\.scripts\build.ps1
    ```
 
-3. The executable will be in the `publish` directory.
+3. The executable and its terminal helper will be in the `publish` directory.
 
 To build the installer too, get [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `.\.scripts\buildInstaller.ps1`.
+
+The interface is made with [Slint](https://slint.dev), in the `ui` directory.
 
 ## License
 
