@@ -23,11 +23,19 @@ fn label(by: Match) -> &'static str {
 }
 
 pub fn show(context: &Context, state: &mut State) {
+    let id = ViewportId::from_hash_of("settings");
+    // egui makes the title bar dark in the first frame, and windows only draws it right if the
+    // window shows after that
+    let ready = context.cumulative_pass_nr_for(id) > 0;
+    if !ready {
+        context.request_repaint();
+    }
     let window = ViewportBuilder::default()
         .with_title("Settings")
-        .with_inner_size([420.0, 360.0])
+        .with_visible(ready)
+        .with_inner_size([420.0, 396.0])
         .with_resizable(false);
-    context.show_viewport_immediate(ViewportId::from_hash_of("settings"), window, |ui, _| {
+    context.show_viewport_immediate(id, window, |ui, _| {
         Panel::bottom("version").show(ui, |ui| version(ui, state));
         CentralPanel::default().show(ui, |ui| {
             ui.weak("General");
@@ -37,6 +45,10 @@ pub fn show(context: &Context, state: &mut State) {
             }
             let tray = &mut state.config.tray;
             if theme::check(ui, tray, "Keep running in the tray").changed() {
+                state.save();
+            }
+            let hidden = &mut state.config.start_to_tray;
+            if theme::check(ui, hidden, "Start to tray").changed() {
                 state.save();
             }
             shortcut(ui, state);
@@ -168,6 +180,7 @@ fn details(context: &Context, state: &State) -> String {
         ),
         format!("start with windows: {}", yes(state.startup)),
         format!("tray: {}", yes(config.tray)),
+        format!("start to tray: {}", yes(config.start_to_tray)),
         format!("shortcut: {}", config.shortcut),
         format!("shortcut registered: {}", yes(state.bound)),
         format!(

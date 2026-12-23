@@ -1,68 +1,90 @@
-## ihateborders <img src="assets/icon.ico" alt="ihateborders icon" width="48" height="48" align="left">
+# ihateborders <img src="assets/icon.ico" alt="ihateborders icon" width="48" height="48" align="left">
 <img src="https://github.com/Z1xus/ihateborders/blob/assets/screenshot.png?raw=true" alt="ihateborders" width="380" align="right">
 
-![Windows Only](https://img.shields.io/badge/platform-Windows-blue?logo=windows)
-[![Downloads](https://img.shields.io/github/downloads/z1xus/ihateborders/total)](https://github.com/z1xus/ihateborders/releases)
-[![Issues](https://img.shields.io/github/issues/z1xus/ihateborders)](https://github.com/z1xus/ihateborders/issues)
-[![Pull Requests](https://img.shields.io/github/issues-pr/z1xus/ihateborders)](https://github.com/z1xus/ihateborders/pulls)
+A lightweight Windows utility for toggling borderless mode on application windows.
 
-A lightweight Windows utility that allows you to toggle window borders on/off for any application window, creating a borderless fullscreen experience.
+## Why does this exist?
 
-### Why ihateborders?
-This project was created as a free and open-source alternative to [Borderless Gaming](https://github.com/Codeusa/Borderless-Gaming) by Codeusa, which became a paid application on Steam and had all free release binaries removed from GitHub.
+ihateborders was originally created as a free and open-source alternative to [Borderless Gaming](https://github.com/Codeusa/Borderless-Gaming). This fork  was created to make some improvements and extend CLI utility.
 
-### Installation
-Download the latest release from the [Releases](https://github.com/z1xus/ihateborders/releases) page, or install it with Scoop:
+## Requirements
 
-```bash
-scoop install https://raw.githubusercontent.com/z1xus/ihateborders/main/scoop/ihateborders.json
-```
+- Windows 10 or 11
+- Administrator privileges may be required for some applications
 
-or with Chocolatey:
+## Installation
 
-```bash
-choco install ihateborders
-```
+Download the [latest release](https://github.com/Z1xus/ihateborders/releases), save it wherever you'd like and run it. It's a single portable executable with no installation required.
 
-### Usage
-Open ihateborders, pick a window and press Make Borderless.
+## Usage
 
-The window is resized to fill the display by default.
+Open ihateborders, select a window and click **Make Borderless**.
 
-If you want your app to be borderless on start you can check "Always borderless". By default it's matched by exe name, you can change it to the full path or the window title by going into settings (useful when one exe runs several apps, like javaw.exe).
+By default, the window is resized to fill the display.
 
-In the settings window you can also change the global shortcut for the active window and make it start with Windows in the tray. The config is saved in `%APPDATA%\ihateborders\config.toml`.
+Enable **Always borderless** to automatically make an application borderless whenever it opens.
 
-If you want to trigger it from AutoHotkey or a script, there is a CLI:
+Applications are matched by executable name by default. You can switch to matching by full executable path or window title in Settings, which is useful when multiple applications share the same executable (e.g. `javaw.exe`).
 
-```bash
-ihateborders toggle              # the active window
-ihateborders borderless hl2.exe  # all windows of an app
+## Settings
+
+- **Start with Windows:** Launch ihateborders in the system tray when you sign in.
+- **Keep running in the tray:** Closing the main window hides it in the tray instead of exiting. Enabled by default.
+- **Start to tray:** Launch directly into the system tray without opening the main window.
+- **Shortcut:** Set a global hotkey to toggle borderless mode for the active window. Unassigned by default.
+- **Always borderless:** Manage saved applications, change how they're matched or remove them from the list.
+
+Click the tray icon or run ihateborders again to reopen the main window.
+
+Settings are saved in `%APPDATA%\ihateborders\config.toml`.
+
+## Command-line usage
+
+Supports CLI control through AutoHotkey, scripts or directly from a terminal.
+
+```powershell
+# Launch
+ihateborders                     # Open the main window
+ihateborders --hidden            # Start in the tray
+
+# Active window
+ihateborders toggle              # Toggle borderless mode
+ihateborders borderless          # Enable borderless mode
+ihateborders restore             # Restore window borders
+
+# All windows of a specific application
+ihateborders toggle hl2.exe
+ihateborders borderless hl2.exe
 ihateborders restore hl2.exe
 ```
 
-### Building
-1. Clone the repository
-```bash
-git clone https://github.com/Z1xus/ihateborders
-```
-2. Build a release binary
-```bash
-cargo build --release
-```
-3. The binary will be located in the `target/release` directory
+Use the exact executable name, including the `.exe` extension. Matching is case-insensitive.
 
-### Releases
-All releases are built by [CI](.github/workflows/release.yml) from the tagged commit. They are reproducible and immutable once published, and you can check them with:
+The `toggle` and `restore` commands won't restore borders on applications set to **Always borderless**.
 
-```bash
-gh attestation verify ihateborders.exe -R Z1xus/ihateborders
-```
+Keep ihateborders running (the tray is fine) if you want `restore` to also restore the original window size. Otherwise, only the borders will be restored.
 
-### Requirements
-- Windows 10/11
-- Some apps may require Administrator privileges
+## Building from source
 
-### License
-This project is licensed under the GPL-3.0 License - see the [LICENSE](LICENSE) file for details.  
-The icons are from [Lucide](https://lucide.dev) (ISC).
+Requires [Rust](https://rustup.rs) and PowerShell 7.
+
+1. Clone the repository:
+
+   ```powershell
+   git clone https://github.com/Z1xus/ihateborders
+   cd ihateborders
+   ```
+
+2. Run the build script:
+
+   ```powershell
+   .\.scripts\build.ps1
+   ```
+
+3. The executable will be in the `publish` directory.
+
+## License
+
+Licensed under GPL-3.0. See [LICENSE](LICENSE) for details.
+
+Icons are from [Lucide](https://lucide.dev) (ISC License).

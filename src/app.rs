@@ -24,6 +24,8 @@ struct App {
     hidden: bool,
     shown: bool,
     quit: bool,
+    // the window, while it is kept from showing
+    held: Option<isize>,
 }
 
 impl eframe::App for App {
@@ -46,6 +48,9 @@ impl eframe::App for App {
         while let Ok(asked) = self.asked.try_recv() {
             match asked {
                 Asked::Open => {
+                    if let Some(window) = self.held.take() {
+                        system::release(window);
+                    }
                     context.send_viewport_cmd(ViewportCommand::Visible(true));
                     self.shown = true;
                     context.send_viewport_cmd(ViewportCommand::Focus);
@@ -87,6 +92,8 @@ pub fn run() -> eframe::Result {
         State::new().run(&command);
         return Ok(());
     }
+    let state = State::new();
+    let hidden = hidden || state.config.start_to_tray;
     let icon = image::load_from_memory(include_bytes!("../assets/icon.ico"))
         .expect("the icon in the app is a valid image")
         .into_rgba8();
@@ -94,6 +101,7 @@ pub fn run() -> eframe::Result {
         .with_inner_size([380.0, 520.0])
         .with_min_inner_size([340.0, 320.0])
         .with_max_inner_size([560.0, 900.0])
+        .with_active(!hidden)
         .with_icon(Arc::new(IconData {
             width: icon.width(),
             height: icon.height(),
@@ -128,9 +136,20 @@ pub fn run() -> eframe::Result {
                 let _ = sender.send(asked);
                 wake();
             });
+            let hidden = hidden && tray.is_some();
+            let window = system::own(creation);
+            if let Some(window) = window {
+                system::darken(window);
+            }
+            // eframe always shows the window after the first frame, and a hidden start must not
+            let held = window.filter(|_| hidden);
+            if let Some(window) = held {
+                system::hold(window);
+            }
             Ok(Box::new(App {
-                state: State::new(),
-                hidden: hidden && tray.is_some(),
+                state,
+                held,
+                hidden,
                 tray,
                 asked,
                 shown: true,

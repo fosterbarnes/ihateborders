@@ -53,6 +53,7 @@ pub struct Config {
     #[serde(flatten)]
     pub fit: Fit,
     pub tray: bool,
+    pub start_to_tray: bool,
     pub shortcut: String,
     pub apps: Vec<Rule>,
 }
@@ -71,6 +72,7 @@ impl Default for Config {
         Self {
             fit: Fit::default(),
             tray: true,
+            start_to_tray: false,
             shortcut: String::new(),
             apps: Vec::new(),
         }
