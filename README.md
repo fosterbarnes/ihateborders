@@ -3,14 +3,16 @@
 
 A lightweight Windows utility for toggling borderless mode on application windows.
 
-## Why does this exist?
+### Why does this exist?
 
 ihateborders was originally created as a free and open-source alternative to [Borderless Gaming](https://github.com/Codeusa/Borderless-Gaming). This fork  was created to make some improvements and extend CLI utility.
 
-## Requirements
+### Requirements
 
 - Windows 10 or 11
 - Administrator privileges may be required for some applications
+
+<br clear="right">
 
 ## Installation
 
