@@ -1,6 +1,9 @@
 /target
 /publish
-/buildNotes.txt
+/commit.md
+/release.md
+/.scripts/releaseState.json
+/.scripts/releaseState.json.tmp
 /.idea/.gitignore
 /.idea/ihateborders.iml
 /.idea/modules.xml

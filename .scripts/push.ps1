@@ -3,27 +3,28 @@ param([Parameter(Position = 0)][string]$Message, [Alias('n')][switch]$DryRun, [A
 if ($Help) {
     Write-Host @'
 push.ps1 [message] [-DryRun]: commits everything and pushes the current branch to your fork.
-Without a message it uses buildNotes.txt, or asks. With nothing to commit it only pushes.
+Without a message it uses commit.md, or asks. With nothing to commit it only pushes.
 '@
     return
 }
 . "$PSScriptRoot\scriptHelper.ps1"
 trap { closeOut $_; break }
+assertIgnored
+if (Test-Path $stateFile) { throw 'Resume the pending release first.' }
 
 $branch = invokeGit symbolic-ref --short HEAD
-if (invokeGit status --porcelain) {
-    $notes = $Message.Trim() ? @{ Subject = $Message.Trim() } : (readBuildNotes)
+if (invokeGit --no-optional-locks status --porcelain) {
+    $notes = $Message.Trim() ? @{ Subject = $Message.Trim() } : (readCommit)
     if ($DryRun) {
-        invokeGit status --short
+        invokeGit --no-optional-locks status --short
         Write-Host "Would commit all of this as: $($notes ? $notes.Subject : '(asks for a message)')"
     } else {
         $notes ??= @{ Subject = (Read-Host 'Commit message').Trim() }
         if (-not $notes.Subject) { throw 'A commit message is needed.' }
-        invokeGit add --all
-        $commit = @('commit', '-m', $notes.Subject; if ($notes.Body) { '-m', $notes.Body })
-        invokeGit @commit
+        saveCommit $notes
+        if (!$Message.Trim() -and (Test-Path $commitFile)) { Remove-Item -LiteralPath $commitFile }
     }
 }
 if ($DryRun) { Write-Host "Would push $branch to origin"; return }
-invokeGit push --set-upstream origin $branch
+pushBranch
 closeOut

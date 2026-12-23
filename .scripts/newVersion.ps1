@@ -3,9 +3,9 @@
 if ("$args" -in '-h', '-Help', '--help') {
     Write-Host @'
 newVersion.ps1 [flag]: changes the version in Cargo.toml and Cargo.lock.
-  (none), +++   patch up     ---   patch down
-  ++            minor up     --    minor down
-  +             major up     -     major down
+  (none), patch, +++   patch up     ---   patch down
+  minor, ++            minor up     --    minor down
+  major, +             major up     -     major down
 '@
     return
 }
@@ -13,6 +13,9 @@ newVersion.ps1 [flag]: changes the version in Cargo.toml and Cargo.lock.
 trap { closeOut $_; break }
 
 $flag = "$args".Trim()
+$aliases = @{ patch = '+++'; minor = '++'; major = '+' }
+if ($aliases.ContainsKey($flag)) { $flag = $aliases[$flag] }
+if (Test-Path $stateFile) { throw 'Finish the current release before changing versions.' }
 # PowerShell drops a lone --, which would turn a minor down into a patch up.
 if (-not $flag -and $MyInvocation.Statement -match '\s--\s*$') { $flag = '--' }
 if ($flag -notmatch '^(-?\+{1,3}|-{1,3})?$') { throw "Unknown flag: $flag" }
