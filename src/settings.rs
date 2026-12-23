@@ -24,8 +24,7 @@ fn label(by: Match) -> &'static str {
 
 pub fn show(context: &Context, state: &mut State) {
     let id = ViewportId::from_hash_of("settings");
-    // egui makes the title bar dark in the first frame, and windows only draws it right if the
-    // window shows after that
+    // egui makes the title bar dark in the first frame, so the window shows after that
     let ready = context.cumulative_pass_nr_for(id) > 0;
     if !ready {
         context.request_repaint();

@@ -12,9 +12,10 @@ use std::time::Duration;
 
 use anyhow::Result;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_CLOAKED, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmGetWindowAttribute, DwmSetWindowAttribute,
+    DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmGetWindowAttribute,
+    DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, EnumDisplayMonitors, GetDC,
@@ -32,19 +33,15 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Shell::{
-    DefSubclassProc, RemoveWindowSubclass, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
-    SHGetFileInfoW, SetWindowSubclass,
-};
+use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW};
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyIcon, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE, EnumWindows,
     GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect,
     GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, ICONINFO, IsWindowVisible, OBJID_WINDOW, STYLESTRUCT,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SetWindowLongPtrW, SetWindowPos, WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_STYLECHANGING,
-    WM_WINDOWPOSCHANGING, WS_CAPTION, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE,
-    WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_THICKFRAME, WS_VISIBLE,
+    GetWindowThreadProcessId, ICONINFO, IsWindowVisible, OBJID_WINDOW, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE,
+    WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_THICKFRAME,
 };
 use windows::core::{BOOL, HSTRING, PWSTR};
 use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
@@ -169,50 +166,27 @@ fn path(process: u32) -> Option<PathBuf> {
     Some(OsString::from_wide(&name[..length as usize]).into())
 }
 
-pub fn own(window: &impl HasWindowHandle) -> Option<isize> {
-    match window.window_handle().ok()?.as_raw() {
-        RawWindowHandle::Win32(window) => Some(window.hwnd.get()),
-        _ => None,
-    }
+// windows does not draw a cloaked window, so a hidden start never flashes
+pub fn cloak(window: &impl HasWindowHandle, cloaked: bool) {
+    let window = window.window_handle().map(|window| window.as_raw());
+    let Ok(RawWindowHandle::Win32(window)) = window else {
+        return;
+    };
+    let window = handle(window.hwnd.get());
+    let cloaked = BOOL::from(cloaked);
+    let _ = unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, (&raw const cloaked).cast(), 4) };
 }
 
-// windows does not redraw a title bar that turns dark after the window shows
-pub fn darken(window: isize) {
-    let dark = BOOL::from(true);
+// in an open window, windows 10 keeps the old color until the focus changes, and 11 fades it
+pub fn darken(window: &impl HasWindowHandle) {
+    let window = window.window_handle().map(|window| window.as_raw());
+    let Ok(RawWindowHandle::Win32(window)) = window else {
+        return;
+    };
+    let window = handle(window.hwnd.get());
     let attribute = DWMWA_USE_IMMERSIVE_DARK_MODE;
-    let _ =
-        unsafe { DwmSetWindowAttribute(handle(window), attribute, (&raw const dark).cast(), 4) };
-}
-
-unsafe extern "system" fn on_held(
-    window: HWND,
-    message: u32,
-    wide: WPARAM,
-    long: LPARAM,
-    _: usize,
-    _: usize,
-) -> LRESULT {
-    // SAFETY: windows gives these structs with these messages
-    unsafe {
-        match message {
-            WM_WINDOWPOSCHANGING => (*(long.0 as *mut WINDOWPOS)).flags &= !SWP_SHOWWINDOW,
-            // winit also writes the visible bit itself
-            WM_STYLECHANGING if wide.0 as i32 == GWL_STYLE.0 => {
-                (*(long.0 as *mut STYLESTRUCT)).styleNew &= !WS_VISIBLE.0;
-            }
-            _ => {}
-        }
-    }
-    unsafe { DefSubclassProc(window, message, wide, long) }
-}
-
-// the window can't show until it is released
-pub fn hold(window: isize) {
-    let _ = unsafe { SetWindowSubclass(handle(window), Some(on_held), 0, 0) };
-}
-
-pub fn release(window: isize) {
-    let _ = unsafe { RemoveWindowSubclass(handle(window), Some(on_held), 0) };
+    let dark = BOOL::from(true);
+    let _ = unsafe { DwmSetWindowAttribute(window, attribute, (&raw const dark).cast(), 4) };
 }
 
 pub fn active() -> Option<isize> {

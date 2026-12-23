@@ -24,12 +24,10 @@ struct App {
     hidden: bool,
     shown: bool,
     quit: bool,
-    // the window, while it is kept from showing
-    held: Option<isize>,
 }
 
 impl eframe::App for App {
-    fn logic(&mut self, context: &Context, _: &mut eframe::Frame) {
+    fn logic(&mut self, context: &Context, frame: &mut eframe::Frame) {
         // winit resets the title bar on a windows settings change
         if self.state.poll(self.shown) && self.shown {
             let dark = ViewportCommand::SetTheme(SystemTheme::Dark);
@@ -48,9 +46,7 @@ impl eframe::App for App {
         while let Ok(asked) = self.asked.try_recv() {
             match asked {
                 Asked::Open => {
-                    if let Some(window) = self.held.take() {
-                        system::release(window);
-                    }
+                    system::cloak(frame, false);
                     context.send_viewport_cmd(ViewportCommand::Visible(true));
                     self.shown = true;
                     context.send_viewport_cmd(ViewportCommand::Focus);
@@ -116,6 +112,7 @@ pub fn run() -> eframe::Result {
         options,
         Box::new(move |creation| {
             theme::apply(&creation.egui_ctx);
+            system::darken(creation);
             let context = creation.egui_ctx.clone();
             let wake = move || context.request_repaint();
             let (sender, asked) = channel();
@@ -137,18 +134,11 @@ pub fn run() -> eframe::Result {
                 wake();
             });
             let hidden = hidden && tray.is_some();
-            let window = system::own(creation);
-            if let Some(window) = window {
-                system::darken(window);
-            }
-            // eframe always shows the window after the first frame, and a hidden start must not
-            let held = window.filter(|_| hidden);
-            if let Some(window) = held {
-                system::hold(window);
+            if hidden {
+                system::cloak(creation, true);
             }
             Ok(Box::new(App {
                 state,
-                held,
                 hidden,
                 tray,
                 asked,
