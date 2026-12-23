@@ -12,9 +12,7 @@ ihateborders was originally created as a free and open-source alternative to [Bo
 - Windows 10 or 11
 - Administrator privileges may be required for some applications
 
-<br clear="right">
-
-## Installation
+### Installation
 
 <table border="0">
 <tbody>
