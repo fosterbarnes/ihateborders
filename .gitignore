@@ -1,5 +1,6 @@
 /target
 /publish
+/buildNotes.txt
 /.idea/.gitignore
 /.idea/ihateborders.iml
 /.idea/modules.xml

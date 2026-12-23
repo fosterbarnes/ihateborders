@@ -14,7 +14,16 @@ ihateborders was originally created as a free and open-source alternative to [Bo
 
 ## Installation
 
-Download the [latest release](https://github.com/Z1xus/ihateborders/releases), save it wherever you'd like and run it. It's a single portable executable with no installation required.
+<table border="0">
+<tbody>
+<tr>
+<td valign="top"><a href="https://github.com/fosterbarnes/ihateborders/releases/latest/download/ihateborders_installer.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Installer.svg" width="180" height="auto" alt="Windows x64 installer"/></a></td>
+<td valign="top"><a href="https://github.com/fosterbarnes/ihateborders/releases/latest/download/ihateborders.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Portable.svg" width="180" height="auto" alt="Windows x64 portable"/></a></td>
+</tr>
+</tbody>
+</table>
+
+Use the installer, or save the portable version wherever you'd like and run it.
 
 ## Usage
 
@@ -71,7 +80,7 @@ Requires [Rust](https://rustup.rs) and PowerShell 7.
 1. Clone the repository:
 
    ```powershell
-   git clone https://github.com/Z1xus/ihateborders
+   git clone https://github.com/fosterbarnes/ihateborders
    cd ihateborders
    ```
 
@@ -82,6 +91,8 @@ Requires [Rust](https://rustup.rs) and PowerShell 7.
    ```
 
 3. The executable will be in the `publish` directory.
+
+To build the installer too, get [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `.\.scripts\buildInstaller.ps1`.
 
 ## License
 
